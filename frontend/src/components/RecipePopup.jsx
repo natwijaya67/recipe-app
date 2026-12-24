@@ -56,7 +56,10 @@ const styles = {
 
 export default function RecipePopup({ recipe, onClose, onEdit, onAddToGroceries }) {
   const [activeVersionId, setActiveVersionId] = useState(recipe.versions[0].id);
-  const [servingMultiplier, setServingMultiplier] = useState(1);
+  // Kept as text so the box can be empty or half-typed ("0.") while editing.
+  const [scaleText, setScaleText] = useState("1");
+  const isValidScale = parseFloat(scaleText) > 0;
+  const multiplier = isValidScale ? parseFloat(scaleText) : 1;
 
   const activeVersion = recipe.versions?.find(v => v.id === activeVersionId) || recipe.versions?.[0];
 
@@ -73,20 +76,23 @@ export default function RecipePopup({ recipe, onClose, onEdit, onAddToGroceries 
             </a>
             <p style={styles.popupMeta}>
               {recipe.total_time && `${recipe.total_time} mins · `}
-              Serves{" "}
+              Scale{" "}
               <input
                 type="number"
-                min="0.5"
-                step="0.5"
-                value={servingMultiplier}
-                onChange={e => setServingMultiplier(parseFloat(e.target.value) || 1)}
+                aria-label="Scale"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                value={scaleText}
+                onChange={e => setScaleText(e.target.value)}
+                onBlur={() => { if (!isValidScale) setScaleText("1"); }}
                 style={{
                   width: "48px", padding: "2px 6px", border: "1px solid #e5e7eb",
                   borderRadius: "6px", fontSize: "13px", textAlign: "center",
                   outline: "none", fontFamily: "inherit",
                 }}
               />
-              {recipe.servings && ` (original: ${recipe.servings})`}
+              ×{recipe.servings && ` (original servings: ${recipe.servings})`}
               {" · "}
               <span style={{ whiteSpace: "nowrap" }}>
                 {recipe.versions?.[0]?.ingredients?.length || 0} ingredients
@@ -143,7 +149,7 @@ export default function RecipePopup({ recipe, onClose, onEdit, onAddToGroceries 
                 {activeVersion.ingredients.map((ing, i) => (
                   <div key={i} style={styles.ingredientRow}>
                     <span style={styles.ingredientAmount}>
-                      {[scaleAmount(ing.amount, servingMultiplier), ing.unit].filter(Boolean).join(" ") || "—"}
+                      {[scaleAmount(ing.amount, multiplier), ing.unit].filter(Boolean).join(" ") || "—"}
                     </span>
                     <span style={styles.ingredientItem}>{ing.item}</span>
                   </div>
