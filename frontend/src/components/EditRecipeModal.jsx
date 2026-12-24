@@ -147,7 +147,7 @@ function SortableInstruction({ id, instruction, index, onChange, onDelete }) {
   );
 }
 
-export default function EditRecipeModal({ rcp, rcpIndex, onSave, onClose }) {
+export default function EditRecipeModal({ rcp, onSave, onClose }) {
   const [activeVersionId, setActiveVersionId] = useState(rcp.versions[0].id);
   const [editingRecipe, setEditingRecipe] = useState(() => {
     // Convert plain string instructions to {id, text} objects
@@ -184,7 +184,7 @@ export default function EditRecipeModal({ rcp, rcpIndex, onSave, onClose }) {
         ),
       }))
     };
-    onSave(finalRecipe, rcpIndex);
+    onSave(finalRecipe);
   };
 
   const closeEdit = () => onClose();

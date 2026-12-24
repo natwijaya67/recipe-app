@@ -13,8 +13,7 @@ export default function Collection() {
   const [showPantry, setShowPantry] = useState(false);
   const {recipes, setRecipes} = useRecipes();
   const [editingRecipe, setEditingRecipe] = useState(null);
-  const [editingRecipeIndex, setEditingRecipeIndex] = useState(null);
-  const [deleteIndex, setDeleteIndex] = useState(null);
+  const [deletingRecipe, setDeletingRecipe] = useState(null);
 
   const exportRecipes = () => {
     const blob = new Blob([JSON.stringify(recipes, null, 2)], { type: "application/json" });
@@ -37,19 +36,18 @@ export default function Collection() {
     alert(`Added ${newItems.length} ingredients to your grocery list!`);
   };
 
-  const deleteCard = (e, i) => {
+  const deleteCard = (e, recipe) => {
     e.stopPropagation();
-    setDeleteIndex(i);
+    setDeletingRecipe(recipe);
   };
 
   const confirmDelete = () => {
-    setRecipes(prev => prev.filter((_, idx) => idx !== deleteIndex));
-    setDeleteIndex(null);
+    setRecipes(prev => prev.filter(r => r.id !== deletingRecipe.id));
+    setDeletingRecipe(null);
   };
-  const openEdit = (e, recipe, i) => {
+  const openEdit = (e, recipe) => {
     e.stopPropagation();
-    setEditingRecipe(JSON.parse(JSON.stringify(recipe))); 
-    setEditingRecipeIndex(i);
+    setEditingRecipe(JSON.parse(JSON.stringify(recipe)));
   };
   const [activeTags, setActiveTags] = useState([]);
   const [sortOrder, setSortOrder] = useState("recent");
@@ -148,9 +146,9 @@ export default function Collection() {
 
       {/* Recipe Grid */}
       <div style={styles.grid}>
-        {filteredRecipes.map((recipe, i) => (
+        {filteredRecipes.map(recipe => (
           <div
-            key={i}
+            key={recipe.id}
             style={{...styles.card, position: "relative"}}
             onClick={() => {
               setSelectedRecipe(recipe);
@@ -160,7 +158,7 @@ export default function Collection() {
           >
             <button
               style={styles.deleteCardBtn}
-              onClick={e => deleteCard(e, i)}
+              onClick={e => deleteCard(e, recipe)}
             >
               ✕
             </button>
@@ -186,8 +184,7 @@ export default function Collection() {
           recipe={selectedRecipe}
           onClose={() => setSelectedRecipe(null)}
           onEdit={e => {
-            const i = recipes.findIndex(r => r.url === selectedRecipe.url);
-            openEdit(e, selectedRecipe, i);
+            openEdit(e, selectedRecipe);
             setSelectedRecipe(null);
           }}
           onAddToGroceries={addToGroceries}
@@ -199,30 +196,23 @@ export default function Collection() {
       && (
         <EditRecipeModal
           rcp={editingRecipe}
-          rcpIndex={editingRecipeIndex}
-          onSave={(updatedRecipe, index) => {
-            const updated = [...recipes];
-            updated[index] = updatedRecipe;
-            setRecipes(updated);
+          onSave={updatedRecipe => {
+            setRecipes(prev => prev.map(r => r.id === updatedRecipe.id ? updatedRecipe : r));
             setEditingRecipe(null);
-            setEditingRecipeIndex(null);
           }}
-          onClose={() => {
-            setEditingRecipe(null);
-            setEditingRecipeIndex(null);
-          }}
+          onClose={() => setEditingRecipe(null)}
         />
       )}
 
       {showPantry && <PantryModal onClose={() => setShowPantry(false)} />}
 
-      {deleteIndex !== null && (
-        <div style={styles.overlay} onClick={() => setDeleteIndex(null)}>
+      {deletingRecipe && (
+        <div style={styles.overlay} onClick={() => setDeletingRecipe(null)}>
           <div style={styles.confirmModal} onClick={e => e.stopPropagation()}>
             <p style={styles.confirmTitle}>Delete recipe?</p>
-            <p style={styles.confirmSub}>{recipes[deleteIndex]?.name}</p>
+            <p style={styles.confirmSub}>{deletingRecipe.name}</p>
             <div style={styles.confirmBtns}>
-              <button style={styles.cancelBtn} onClick={() => setDeleteIndex(null)}>Cancel</button>
+              <button style={styles.cancelBtn} onClick={() => setDeletingRecipe(null)}>Cancel</button>
               <button style={styles.deleteBtn} onClick={confirmDelete}>Delete</button>
             </div>
           </div>
