@@ -1,5 +1,6 @@
 export function register() {
-  if ('serviceWorker' in navigator) {
+  // Production only: under `npm start` it would keep serving old code.
+  if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
         .register('/service-worker.js')
