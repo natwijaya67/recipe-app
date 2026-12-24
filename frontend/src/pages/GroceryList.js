@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import {
   DndContext,
+  DragOverlay,
   closestCenter,
   PointerSensor,
   TouchSensor,
@@ -8,12 +9,30 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import {
-  arrayMove,
   SortableContext,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import StoreTabs from "../components/StoreTabs";
+import { UNSORTED, applyDrop, isTabDropId, itemsInStore } from "../utils/groceryStores";
+
+// A tab wins when the pointer is on it; otherwise use the nearest item.
+// Tabs are measured live because they're sticky, and dnd-kit's cached
+// positions drift when the page scrolls mid-drag.
+const detectCollision = (args) => {
+  const { droppableContainers, pointerCoordinates: p } = args;
+  const tab = p && droppableContainers.find(c => {
+    if (!isTabDropId(c.id) || !c.node.current) return false;
+    const r = c.node.current.getBoundingClientRect();
+    return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+  });
+  if (tab) return [{ id: tab.id }];
+  return closestCenter({
+    ...args,
+    droppableContainers: droppableContainers.filter(c => !isTabDropId(c.id)),
+  });
+};
 
 function SortableItem({ item, onToggle, onDelete, onEdit }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
@@ -60,7 +79,11 @@ export default function GroceryList() {
     return saved ? JSON.parse(saved) : [];
   });
   const [inputValue, setInputValue] = useState("");
-  // const [dragIndex, setDragIndex] = useState(null);
+  const [stores, setStores] = useState(() =>
+    JSON.parse(localStorage.getItem("groceryStores") || "[]")
+  );
+  const [activeStore, setActiveStore] = useState(UNSORTED);
+  const [draggingId, setDraggingId] = useState(null);
   const sensors = useSensors(
   useSensor(PointerSensor, {
     activationConstraint: { distance: 5 },
@@ -78,15 +101,9 @@ const editItem = (id, text) => {
   ));
 };
 
-const handleDragEnd = (event) => {
-  const { active, over } = event;
-  if (active.id !== over?.id) {
-    setItems(prev => {
-      const oldIndex = prev.findIndex(i => i.id === active.id);
-      const newIndex = prev.findIndex(i => i.id === over.id);
-      return arrayMove(prev, oldIndex, newIndex);
-    });
-  }
+const handleDragEnd = ({ active, over }) => {
+  setDraggingId(null);
+  setItems(prev => applyDrop(prev, active.id, over?.id));
 };
 
   // Save to localStorage on change
@@ -94,11 +111,40 @@ const handleDragEnd = (event) => {
     localStorage.setItem("groceryList", JSON.stringify(items));
   }, [items]);
 
+  useEffect(() => {
+    localStorage.setItem("groceryStores", JSON.stringify(stores));
+  }, [stores]);
+
+  const visibleItems = itemsInStore(items, stores, activeStore);
+  const visibleIds = new Set(visibleItems.map(i => i.id));
+  const activeName = stores.find(s => s.id === activeStore)?.name ?? "Unsorted";
+  const draggingItem = items.find(i => i.id === draggingId);
+
+  const addStore = (name) => {
+    const id = String(Date.now());
+    setStores(prev => [...prev, { id, name }]);
+    setActiveStore(id);
+  };
+
+  const renameStore = (id, name) => {
+    setStores(prev => prev.map(s => s.id === id ? { ...s, name } : s));
+  };
+
+  const deleteStore = ({ id, name }) => {
+    if (!window.confirm(`Delete "${name}"? Its items will move to Unsorted.`)) return;
+    setItems(prev => prev.map(i => i.storeId === id ? { ...i, storeId: undefined } : i));
+    setStores(prev => prev.filter(s => s.id !== id));
+    setActiveStore(UNSORTED);
+  };
+
   // Add item
   const handleAdd = () => {
     const trimmed = inputValue.trim();
     if (!trimmed) return;
-    setItems(prev => [...prev, { id: Date.now(), text: trimmed, checked: false }]);
+    setItems(prev => [...prev, {
+      id: Date.now(), text: trimmed, checked: false,
+      storeId: activeStore === UNSORTED ? undefined : activeStore,
+    }]);
     setInputValue("");
   };
 
@@ -124,17 +170,19 @@ const handleDragEnd = (event) => {
     setItems(prev => prev.filter(item => item.id !== id));
   };
 
-  // Clear all
+  // Clear all (open tab only)
   const clearAll = () => {
-    if (window.confirm("Clear all items?")) setItems([]);
+    if (window.confirm(`Clear all items in ${activeName}?`)) {
+      setItems(prev => prev.filter(item => !visibleIds.has(item.id)));
+    }
   };
 
-  // Clear checked
+  // Clear checked (open tab only)
   const clearChecked = () => {
-    setItems(prev => prev.filter(item => !item.checked));
+    setItems(prev => prev.filter(item => !(item.checked && visibleIds.has(item.id))));
   };
 
-  const checkedCount = items.filter(i => i.checked).length;
+  const checkedCount = visibleItems.filter(i => i.checked).length;
 
   return (
     <div style={styles.page}>
@@ -142,7 +190,7 @@ const handleDragEnd = (event) => {
       {/* Header */}
       <div style={styles.header}>
         <h2 style={styles.title}>Grocery List</h2>
-        <p style={styles.count}>{items.length} items · {checkedCount} checked</p>
+        <p style={styles.count}>{visibleItems.length} items · {checkedCount} checked</p>
         <div style={{ ...styles.headerBtns, marginTop: "12px", justifyContent: "flex-end" }}>
           <button
             style={styles.clearBtn}
@@ -154,7 +202,7 @@ const handleDragEnd = (event) => {
           <button
             style={{ ...styles.clearBtn, ...styles.clearAllBtn }}
             onClick={clearAll}
-            disabled={items.length === 0}
+            disabled={visibleItems.length === 0}
           >
             Clear all
           </button>
@@ -165,7 +213,7 @@ const handleDragEnd = (event) => {
       <div style={styles.inputRow}>
         <input
           type="text"
-          placeholder="Add an item..."
+          placeholder={activeStore === UNSORTED ? "Add an item..." : `Add an item to ${activeName}...`}
           value={inputValue}
           onChange={e => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -175,13 +223,29 @@ const handleDragEnd = (event) => {
       </div>
 
       {/* List */}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={detectCollision}
+        onDragStart={({ active }) => setDraggingId(active.id)}
+        onDragCancel={() => setDraggingId(null)}
+        onDragEnd={handleDragEnd}
+      >
+        <StoreTabs
+          stores={stores}
+          activeId={activeStore}
+          countFor={id => itemsInStore(items, stores, id).filter(i => !i.checked).length}
+          dragging={draggingId !== null}
+          onSelect={setActiveStore}
+          onAdd={addStore}
+          onRename={renameStore}
+          onDelete={deleteStore}
+        />
+        <SortableContext items={visibleItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
           <div style={styles.list}>
-            {items.length === 0 && (
+            {visibleItems.length === 0 && (
               <p style={styles.empty}>No items yet — add something above.</p>
             )}
-            {items.map(item => (
+            {visibleItems.map(item => (
               <SortableItem
                 key={item.id}
                 item={item}
@@ -192,6 +256,15 @@ const handleDragEnd = (event) => {
             ))}
           </div>
         </SortableContext>
+        {/* Sits below the pinned tabs (zIndex 10) so store names stay readable */}
+        <DragOverlay dropAnimation={null} zIndex={5}>
+          {draggingItem && (
+            <div style={{ ...styles.item, ...styles.overlay }}>
+              <span style={styles.dragHandle}>⠿</span>
+              <span style={styles.itemText}>{draggingItem.text}</span>
+            </div>
+          )}
+        </DragOverlay>
       </DndContext>
 
     </div>
@@ -228,6 +301,7 @@ const styles = {
     borderRadius: "8px", cursor: "grab", transition: "background 0.15s", WebkitUserSelect: "none",
   userSelect: "none",
   },
+overlay: { background: "#fff", opacity: 0.85, boxShadow: "0 4px 12px rgba(0,0,0,0.15)" },
 dragHandle: { 
   color: "#d1d5db", 
   fontSize: "16px", 

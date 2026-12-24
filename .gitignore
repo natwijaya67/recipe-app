@@ -35,3 +35,11 @@ backend/venv/
 backend/.env
 *.pyc
 .DS_Store
+
+# env files (keep the example committed)
+.env.*
+!.env.example
+
+# local tooling
+.claude/settings.local.json
+graphify-out/
