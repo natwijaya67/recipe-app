@@ -78,3 +78,10 @@ test("importing a backup of recipes you still have gives the copies new ids", as
   expect(saved().slice(0, 3).map(r => r.id)).toEqual(ids);
   expect(new Set(saved().map(r => r.id)).size).toBe(6);
 });
+
+test("Recently Added shows the newest recipe first", () => {
+  show(three); // saved oldest to newest
+  const shown = screen.getAllByText(/^(Zucchini|Apple pie|Miso)$/).map(el => el.textContent);
+  expect(shown).toEqual(["Miso", "Apple pie", "Zucchini"]);
+  expect(names()).toEqual(["Zucchini", "Apple pie", "Miso"]); // saved order is untouched
+});

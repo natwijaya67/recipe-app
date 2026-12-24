@@ -57,6 +57,7 @@ export default function Collection() {
       ? [...recipes]
       : recipes.filter(r => activeTags.some(tag => r.tags?.includes(tag)));
     const textOnly = name => name.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+    if (sortOrder === "recent") filtered.reverse(); // new recipes are saved at the end
     if (sortOrder === "az") filtered.sort((a, b) => textOnly(a.name).localeCompare(textOnly(b.name)));
     if (sortOrder === "za") filtered.sort((a, b) => textOnly(b.name).localeCompare(textOnly(a.name)));
     return filtered;
